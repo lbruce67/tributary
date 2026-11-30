@@ -347,6 +347,8 @@ export function registerMediaRoutes(app: FastifyInstance): void {
       )
       .get(user.id, exportId) as ExportRow | undefined;
     if (!exp) return reply.code(404).send({ error: "Export not found" });
+    // Never serve a file that is still being rendered: callers such as DealerCast poll until it is ready.
+    if (exp.status !== "ready") return reply.code(409).send({ error: `Export is ${exp.status}`, status: exp.status });
     const contentType = exp.format === "mp4" ? "video/mp4" : "audio/wav";
     return streamFile(req, reply, exportPath(exportId, exp.format), `mixed-${exp.type}-${exportId.slice(0, 6)}.${exp.format}`, contentType);
   });
