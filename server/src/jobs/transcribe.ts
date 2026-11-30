@@ -16,6 +16,65 @@ import { broadcast } from "../lib/rooms.js";
 import { enqueue } from "./pipeline.js";
 
 const WHISPER_CLI = process.env.WHISPER_CLI ?? "whisper-cli";
+
+/**
+ * faster-whisper over HTTP (speaches or any OpenAI-compatible server), used when TRANSCRIBE_URL is set,
+ * e.g. http://127.0.0.1:8000/v1. Each person's own track is sent separately, so speakers are exact.
+ */
+const TRANSCRIBE_URL = (process.env.TRANSCRIBE_URL ?? "").trim().replace(/\/+$/, "");
+const TRANSCRIBE_MODEL = process.env.TRANSCRIBE_MODEL ?? "Systran/faster-whisper-small";
+const TRANSCRIBE_API_KEY = process.env.TRANSCRIBE_API_KEY ?? "";
+
+type Fetch = typeof fetch;
+let fetchImpl: Fetch = (...args) => fetch(...args);
+/** Tests swap the network call. */
+export function setTranscribeFetch(fn: Fetch): void {
+  fetchImpl = fn;
+}
+
+type HttpResult = { language?: string; segments?: { start: number; end: number; text: string }[]; words?: { start: number; end: number; word: string }[] };
+
+async function postTranscription(wav16: string): Promise<Response> {
+  const form = new FormData();
+  form.append("file", await fs.openAsBlob(wav16, { type: "audio/wav" }), path.basename(wav16));
+  form.append("model", TRANSCRIBE_MODEL);
+  form.append("response_format", "verbose_json");
+  form.append("timestamp_granularities[]", "segment");
+  form.append("timestamp_granularities[]", "word");
+  return fetchImpl(`${TRANSCRIBE_URL}/audio/transcriptions`, {
+    method: "POST",
+    headers: TRANSCRIBE_API_KEY ? { Authorization: `Bearer ${TRANSCRIBE_API_KEY}` } : {},
+    body: form,
+  });
+}
+
+/** Transcribe one 16 kHz mono WAV over HTTP. Downloads the model once if the server does not have it yet. */
+export async function transcribeOverHttp(wav16: string): Promise<HttpResult> {
+  let res = await postTranscription(wav16);
+  if (res.status === 404) {
+    // speaches only serves models it has downloaded: fetch it once, then retry.
+    const dl = await fetchImpl(`${TRANSCRIBE_URL}/models/${TRANSCRIBE_MODEL}`, {
+      method: "POST",
+      headers: TRANSCRIBE_API_KEY ? { Authorization: `Bearer ${TRANSCRIBE_API_KEY}` } : {},
+    });
+    if (!dl.ok) throw new Error(`transcription server could not load ${TRANSCRIBE_MODEL}: HTTP ${dl.status}`);
+    res = await postTranscription(wav16);
+  }
+  if (!res.ok) throw new Error(`transcription server answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  return (await res.json()) as HttpResult;
+}
+
+/** Turn an OpenAI-style verbose_json answer into studio segments and words, on the take's timeline. */
+export function fromHttpResult(result: HttpResult, offsetMs: number, speaker: string, trackId: string): { segments: TranscriptSegment[]; words: TranscriptWord[] } {
+  const ms = (s: number) => Math.round(s * 1000) + offsetMs;
+  const segments = (result.segments ?? [])
+    .map((s) => ({ startMs: ms(s.start), endMs: ms(s.end), text: String(s.text ?? "").trim(), speaker, trackId }))
+    .filter((s) => s.text);
+  const words = (result.words ?? [])
+    .map((w) => ({ startMs: ms(w.start), endMs: ms(w.end), text: String(w.word ?? "").trim(), speaker, trackId }))
+    .filter((w) => w.text);
+  return { segments, words };
+}
 const MODEL_PATH =
   process.env.WHISPER_MODEL ?? path.join(DATA_DIR, "models", "ggml-base.bin");
 const MODEL_URL =
@@ -60,7 +119,7 @@ export function queueTranscription(recordingId: string, sessionId: string): Tran
     session_id: sessionId,
     status: "queued",
     language: null,
-    provider: "whisper.cpp",
+    provider: TRANSCRIBE_URL ? "faster-whisper" : "whisper.cpp",
     segments_json: null,
     error: null,
     created_at: Date.now(),
@@ -94,7 +153,7 @@ async function transcribeRecording(transcriptId: string): Promise<void> {
 
   update({ status: "processing" });
   try {
-    await ensureModel();
+    if (!TRANSCRIBE_URL) await ensureModel();
 
     // Speech comes from per-participant mic tracks; screen audio is skipped.
     // Prefer the uncompressed PCM track when the participant has one.
@@ -124,10 +183,24 @@ async function transcribeRecording(transcriptId: string): Promise<void> {
       if (!fs.existsSync(wav)) continue;
 
       // whisper.cpp wants 16kHz mono 16-bit WAV
-      const wav16 = path.join(DATA_DIR, "media", `${track.id}.16k.wav`);
+      // Per job, so a re-transcribe that starts while another is still running never overwrites its file.
+      const wav16 = path.join(DATA_DIR, "media", `${track.id}.${transcriptId}.16k.wav`);
       await run(process.env.FFMPEG_PATH ?? "ffmpeg", ["-y", "-i", wav, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wav16]);
 
-      const outPrefix = path.join(DATA_DIR, "media", `${track.id}.whisper`);
+      if (TRANSCRIBE_URL) {
+        try {
+          const result = await transcribeOverHttp(wav16);
+          language ??= result.language ?? null;
+          const { segments, words } = fromHttpResult(result, track.start_offset_ms, track.participant_name, track.id);
+          allSegments.push(...segments);
+          allWords.push(...words);
+        } finally {
+          fs.rmSync(wav16, { force: true });
+        }
+        continue;
+      }
+
+      const outPrefix = path.join(DATA_DIR, "media", `${track.id}.${transcriptId}.whisper`);
       await run(WHISPER_CLI, [
         "-m", MODEL_PATH,
         "-f", wav16,
@@ -170,9 +243,11 @@ async function transcribeRecording(transcriptId: string): Promise<void> {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[transcribe] ${transcriptId} failed:`, message);
-    const hint = message.includes("ENOENT")
-      ? " (is whisper-cli installed? `brew install whisper-cpp`)"
-      : "";
+    const hint = TRANSCRIBE_URL
+      ? ""
+      : message.includes("ENOENT")
+        ? " (whisper-cli is not installed; set TRANSCRIBE_URL to use the faster-whisper server instead)"
+        : "";
     update({ status: "failed", error: (message + hint).slice(0, 2000) });
   }
 }

@@ -1,0 +1,19 @@
+# faster-whisper transcription for The DealerCast Studio (speaches, OpenAI-compatible API).
+# On VM2:  cd deploy/speaches && SPEACHES_API_KEY=… docker compose up -d
+# Studio env: TRANSCRIBE_URL=http://127.0.0.1:8000/v1  TRANSCRIBE_API_KEY=<same key>
+# The model is downloaded on first use (the studio asks for it) and kept in the volume.
+services:
+  speaches:
+    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000" # local only: the studio calls it on the same host
+    environment:
+      - API_KEY=${SPEACHES_API_KEY:?set SPEACHES_API_KEY}
+      - WHISPER__COMPUTE_TYPE=int8
+      - WHISPER__INFERENCE_DEVICE=cpu
+      - STT_MODEL_TTL=-1
+    volumes:
+      - hf-hub-cache:/home/ubuntu/.cache/huggingface/hub
+volumes:
+  hf-hub-cache:

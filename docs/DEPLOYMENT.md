@@ -24,6 +24,7 @@ Optional environment:
 | `TRIBUTARY_DATA_DIR` | media/chunk/db storage | `./data` |
 | `ICE_SERVERS` | JSON array of RTCIceServer for STUN/TURN | Google STUN |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | enable SFU mode for >6 participants | unset (mesh) |
+| `TRANSCRIBE_URL` / `TRANSCRIBE_API_KEY` / `TRANSCRIBE_MODEL` | faster-whisper server (`deploy/speaches/compose.yaml`), e.g. `http://127.0.0.1:8000/v1`; each person's track is transcribed separately | unset: local `whisper-cli`; model `Systran/faster-whisper-small` |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | binaries | `ffmpeg` / `ffprobe` on PATH |
 | `DEALERCAST_CM_URL` / `DEALERCAST_CM_TOKEN` | Content Machine base URL and an operator API token for the DealerCast tenant; turns on **Send to DealerCast** | unset: button disabled |
 | `DEALERCAST_ORGANIZATION` / `DEALERCAST_SERIES` | only if the DealerCast tenant has more than one series | unset: the tenant's only series |
