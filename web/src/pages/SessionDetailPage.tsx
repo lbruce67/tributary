@@ -10,6 +10,7 @@ import {
   type TranscriptSegment,
   type TranscriptSummary,
 } from "../lib/api";
+import { CopyInviteButton } from "../components/CopyInviteButton";
 import { Badge, Button, Card, formatBytes, formatDuration, statusTone } from "../components/ui";
 
 const ACTIVE_STATES = ["recording", "uploading", "uploaded", "processing", "queued"];
@@ -123,12 +124,7 @@ export function SessionDetailPage() {
           <div className="flex flex-wrap gap-2">
             {!session.ended_at && (
               <>
-                <Button
-                  variant="ghost"
-                  onClick={() => void navigator.clipboard.writeText(`${location.origin}/join/${session.invite_token}`)}
-                >
-                  Copy invite link
-                </Button>
+                <CopyInviteButton token={session.invite_token} />
                 <Button
                   variant="ghost"
                   onClick={async () => {
