@@ -25,6 +25,7 @@ Optional environment:
 | `ICE_SERVERS` | JSON array of RTCIceServer for STUN/TURN | Google STUN |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | enable SFU mode for >6 participants | unset (mesh) |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | binaries | `ffmpeg` / `ffprobe` on PATH |
+| `TRANSCRIBE_URL` / `TRANSCRIBE_API_KEY` / `TRANSCRIBE_MODEL` | faster-whisper server (`deploy/speaches/compose.yaml`), e.g. `http://127.0.0.1:8000/v1`; each person's track is transcribed separately | unset: local `whisper-cli`; model `Systran/faster-whisper-small` |
 | `TRIBUTARY_PUBLIC_URL` | https address guest invite and watch links use (e.g. `https://studio.thedealercast.com`) | unset: the address the page was opened on |
 
 ## 2. HTTPS reverse proxy (Caddy — easiest)
