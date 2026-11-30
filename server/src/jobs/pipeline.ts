@@ -289,6 +289,20 @@ export function checkRecordingComplete(recordingId: string): void {
 
 // ---- Mixed exports ----
 
+type ExportListener = (exportId: string) => void | Promise<void>;
+const exportListeners: ExportListener[] = [];
+
+/** Called with the export ID whenever an export finishes, ready or failed. */
+export function onExportFinished(fn: ExportListener): void {
+  exportListeners.push(fn);
+}
+
+function notifyExportFinished(exportId: string): void {
+  for (const fn of exportListeners) {
+    Promise.resolve(fn(exportId)).catch((err) => console.error("[jobs] export listener failed:", err));
+  }
+}
+
 export function queueMixedExport(exportRow: ExportRow): void {
   enqueue(() => renderExport(exportRow.id));
 }
@@ -384,6 +398,7 @@ async function renderExport(exportId: string): Promise<void> {
       "UPDATE exports SET status = 'ready', size_bytes = ?, duration_ms = ?, error = NULL WHERE id = ?"
     ).run(size, outputDurationMs, exportId);
     broadcast(exp.session_id, { t: "export-status", exportId, status: "ready" });
+    notifyExportFinished(exportId);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[jobs] export ${exportId} failed:`, message);
@@ -392,5 +407,6 @@ async function renderExport(exportId: string): Promise<void> {
       exportId
     );
     broadcast(exp.session_id, { t: "export-status", exportId, status: "failed" });
+    notifyExportFinished(exportId);
   }
 }

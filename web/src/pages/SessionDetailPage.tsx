@@ -13,6 +13,7 @@ import {
 import { CopyInviteButton } from "../components/CopyInviteButton";
 import { Badge, Button, Card, formatBytes, formatDuration, statusTone } from "../components/ui";
 import { DcLogo } from "../components/Brand";
+import { SendToDealerCast } from "../components/SendToDealerCast";
 
 const ACTIVE_STATES = ["recording", "uploading", "uploaded", "processing", "queued"];
 
@@ -212,6 +213,7 @@ export function SessionDetailPage() {
               </div>
               <Badge tone={statusTone(recording.status)}>{recording.status}</Badge>
             </div>
+            <SendToDealerCast recordingId={recording.id} ready={recording.status === "ready" && readyTracks.length > 0} />
 
             {/* Tracks */}
             <div className="mt-4 overflow-x-auto rounded-2xl bg-panel-2 ring-1 ring-edge">
@@ -300,6 +302,7 @@ export function SessionDetailPage() {
             {/* Exports + transcription */}
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <Button
+                variant="ghost"
                 disabled={readyTracks.length === 0}
                 onClick={() => void createExport(recording.id, "mixed_video")}
               >

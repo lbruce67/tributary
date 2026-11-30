@@ -14,6 +14,8 @@ import { registerTrackRoutes } from "./routes/tracks.js";
 import { registerMediaRoutes } from "./routes/media.js";
 import { registerWsRoutes } from "./routes/ws.js";
 import { registerWatchRoutes } from "./routes/watch.js";
+import { registerDealercastRoutes } from "./routes/dealercast.js";
+import { dealercastConfig, resumeHandoffs } from "./lib/dealercast.js";
 import { livekitConfig, mintLivekitToken } from "./lib/livekit.js";
 import { participantFromRequest } from "./lib/auth.js";
 
@@ -46,6 +48,8 @@ registerTrackRoutes(app);
 registerMediaRoutes(app);
 registerWsRoutes(app);
 registerWatchRoutes(app);
+registerDealercastRoutes(app);
+resumeHandoffs();
 
 app.get("/api/health", async () => ({ ok: true, name: "tributary", now: Date.now() }));
 
@@ -58,7 +62,7 @@ function publicUrl(): string | null {
   const raw = (process.env.TRIBUTARY_PUBLIC_URL ?? "").trim().replace(/\/+$/, "");
   return /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(raw) ? raw : null;
 }
-app.get("/api/config", async () => ({ public_url: publicUrl() }));
+app.get("/api/config", async () => ({ public_url: publicUrl(), dealercast_connected: Boolean(dealercastConfig()) }));
 
 // SFU access token for the joining participant (participant bearer auth).
 app.post("/api/livekit-token", async (req, reply) => {

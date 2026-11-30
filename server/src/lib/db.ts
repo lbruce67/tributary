@@ -123,6 +123,23 @@ for (const migration of [
 }
 
 
+// "Send to DealerCast": one row per take; a resend reuses it.
+db.exec(`
+CREATE TABLE IF NOT EXISTS dealercast_handoffs (
+  recording_id TEXT PRIMARY KEY REFERENCES recordings(id) ON DELETE CASCADE,
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  state TEXT NOT NULL, -- preparing | sending | sent | failed
+  video_export_id TEXT,
+  audio_export_id TEXT,
+  public_id TEXT,
+  cm_state TEXT,
+  error TEXT,
+  requested_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+`);
+
 db.exec(`
 CREATE INDEX IF NOT EXISTS idx_participants_session ON participants(session_id);
 CREATE INDEX IF NOT EXISTS idx_tracks_recording ON tracks(recording_id);

@@ -25,6 +25,8 @@ Optional environment:
 | `ICE_SERVERS` | JSON array of RTCIceServer for STUN/TURN | Google STUN |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | enable SFU mode for >6 participants | unset (mesh) |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | binaries | `ffmpeg` / `ffprobe` on PATH |
+| `DEALERCAST_CM_URL` / `DEALERCAST_CM_TOKEN` | Content Machine base URL and an operator API token for the DealerCast tenant; turns on **Send to DealerCast** | unset: button disabled |
+| `DEALERCAST_ORGANIZATION` / `DEALERCAST_SERIES` | only if the DealerCast tenant has more than one series | unset: the tenant's only series |
 | `TRIBUTARY_PUBLIC_URL` | https address guest invite and watch links use (e.g. `https://studio.thedealercast.com`) | unset: the address the page was opened on |
 
 ## 2. HTTPS reverse proxy (Caddy — easiest)
