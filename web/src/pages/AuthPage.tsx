@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type User } from "../lib/api";
 import { Button, Input } from "../components/ui";
-import { DcLogo } from "../components/Brand";
+import { DcLogoFull } from "../components/Brand";
 
 export function AuthPage({ onAuthed }: { onAuthed: (user: User) => void }) {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -32,7 +32,7 @@ export function AuthPage({ onAuthed }: { onAuthed: (user: User) => void }) {
   return (
     <div className="flex min-h-screen flex-wrap bg-ink">
       <section className="flex min-w-0 flex-[999_1_560px] flex-col justify-between gap-12 border-edge px-8 py-10 sm:px-16 sm:py-14 lg:border-r">
-        <DcLogo size="lg" />
+        <DcLogoFull className="h-40 sm:h-48" />
         <div className="flex max-w-2xl flex-col gap-5">
           <p className="text-sm font-medium uppercase tracking-[0.15em] text-gray-300">Auto retail raw</p>
           <p className="dc-grad-text font-display text-6xl leading-[0.98] uppercase sm:text-7xl lg:text-[88px]">
