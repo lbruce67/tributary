@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, type Session, type Studio, type StudioMember } from "../lib/api";
+import { CopyInviteButton } from "../components/CopyInviteButton";
 import { Badge, Button, Card, Input, Select, statusTone } from "../components/ui";
 
 export function StudioPage() {
@@ -107,15 +108,7 @@ export function StudioPage() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(`${location.origin}/join/${session.invite_token}`);
-                  }}
-                  title="Copy the guest invite link"
-                >
-                  Copy invite link
-                </Button>
+                <CopyInviteButton token={session.invite_token} />
                 <Link to={`/sessions/${session.id}/room`}>
                   <Button>Enter studio</Button>
                 </Link>

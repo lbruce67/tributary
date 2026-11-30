@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { copyText } from "../lib/copyText";
 import { useRoom, type RoomConfig } from "../lib/useRoom";
 import { Badge, Button, Input, formatBytes, formatDuration } from "./ui";
 import { ChatPanel } from "./ChatPanel";
@@ -73,6 +74,7 @@ export function RoomView({
   const [countdownLeft, setCountdownLeft] = useState<number | null>(null);
   const [livePromptOpen, setLivePromptOpen] = useState(false);
   const [rtmpUrl, setRtmpUrl] = useState("");
+  const [watchCopied, setWatchCopied] = useState(false);
 
   useEffect(() => {
     if (!room.recording) return;
@@ -171,10 +173,19 @@ export function RoomView({
           )}
           {room.live && room.watchToken && (
             <button
+              type="button"
               className="text-xs text-accent-2 hover:underline"
-              onClick={() => void navigator.clipboard.writeText(`${location.origin}/watch/${room.watchToken}`)}
+              onClick={() => {
+                const token = room.watchToken;
+                if (!token) return;
+                void copyText(`${location.origin}/watch/${token}`).then((ok) => {
+                  if (!ok) return;
+                  setWatchCopied(true);
+                  window.setTimeout(() => setWatchCopied(false), 2000);
+                });
+              }}
             >
-              Copy watch link
+              {watchCopied ? "Copied" : "Copy watch link"}
             </button>
           )}
           {room.recording && (
