@@ -7,6 +7,7 @@ import {
   type TrackRow,
   type TranscriptRow,
   type TranscriptSegment,
+  type TranscriptWord,
 } from "../lib/db.js";
 import { newId, requireUser } from "../lib/auth.js";
 import { enhancedWavPath, exportPath, mp4TrackPath, rawTrackPath, wavTrackPath } from "../lib/storage.js";
@@ -66,6 +67,23 @@ function streamFile(
 
   reply.header("Content-Length", stat.size);
   return reply.send(fs.createReadStream(filePath));
+}
+
+/**
+ * Give each segment its own word timings (same track, starting inside the segment), so readers
+ * such as DealerCast get exact word times instead of spreading a segment's text evenly.
+ */
+export function withWords(
+  segments: (TranscriptSegment & { words?: TranscriptWord[] })[],
+  words: TranscriptWord[]
+): (TranscriptSegment & { words?: TranscriptWord[] })[] {
+  if (words.length === 0) return segments;
+  return segments.map((seg) => ({
+    ...seg,
+    words: words.filter(
+      (w) => (!seg.trackId || w.trackId === seg.trackId) && w.startMs >= seg.startMs - 50 && w.startMs < seg.endMs + 50
+    ),
+  }));
 }
 
 export function registerMediaRoutes(app: FastifyInstance): void {
@@ -274,8 +292,12 @@ export function registerMediaRoutes(app: FastifyInstance): void {
     return {
       transcript: {
         ...transcript,
-        segments: transcript.segments_json ? JSON.parse(transcript.segments_json) : [],
+        segments: withWords(
+          transcript.segments_json ? JSON.parse(transcript.segments_json) : [],
+          transcript.words_json ? JSON.parse(transcript.words_json) : []
+        ),
         segments_json: undefined,
+        words_json: undefined,
       },
     };
   });
