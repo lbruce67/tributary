@@ -63,7 +63,7 @@ export function VideoTile({
       )}
       {(!stream || camOn === false) && (
         <div className="flex h-full w-full items-center justify-center">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-2/60 text-3xl font-semibold text-white">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-3xl font-semibold text-black">
             {name.slice(0, 1).toUpperCase()}
           </div>
         </div>

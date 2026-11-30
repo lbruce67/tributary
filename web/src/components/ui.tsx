@@ -6,14 +6,14 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "rec" }) {
   const styles: Record<string, string> = {
-    primary: "bg-accent hover:bg-accent/85 text-white",
+    primary: "dc-grad-bg hover:brightness-110 text-black font-display uppercase tracking-wide",
     ghost: "bg-panel-2 hover:bg-edge text-gray-200 border border-edge",
     danger: "bg-rec/90 hover:bg-rec text-white",
     rec: "bg-rec hover:bg-rec/85 text-white",
   };
   return (
     <button
-      className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${styles[variant]} ${className}`}
+      className={`whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${styles[variant]} ${className}`}
       {...props}
     />
   );
@@ -73,7 +73,7 @@ export function Badge({
     green: "bg-emerald-500/15 text-emerald-300",
     yellow: "bg-amber-500/15 text-amber-300",
     red: "bg-rec/15 text-rec",
-    blue: "bg-accent/15 text-accent-2",
+    blue: "bg-accent/15 text-accent",
   };
   return (
     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>

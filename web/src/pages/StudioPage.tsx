@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, type Session, type Studio, type StudioMember } from "../lib/api";
 import { CopyInviteButton } from "../components/CopyInviteButton";
 import { Badge, Button, Card, Input, Select, statusTone } from "../components/ui";
+import { DcLogo } from "../components/Brand";
 
 export function StudioPage() {
   const { studioId } = useParams<{ studioId: string }>();
@@ -61,19 +62,17 @@ export function StudioPage() {
 
   return (
     <div className="min-h-screen bg-ink">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-edge bg-panel px-6 py-3">
-        <h1 className="text-2xl">
-          <span className="bg-gradient-to-r from-accent-2 to-accent bg-clip-text font-bold tracking-tight text-transparent">
-            Tributary
-          </span>
-        </h1>
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-edge bg-ink px-6 py-3">
+        <Link to="/" aria-label="Studios" className="inline-flex">
+          <DcLogo size="sm" />
+        </Link>
         <Link to="/" className="text-sm text-gray-400 hover:text-white">
           ← Studios
         </Link>
       </header>
 
       <main className="mx-auto max-w-5xl p-6">
-        <h2 className="text-2xl font-bold tracking-tight">{studio.name}</h2>
+        <h2 className="text-4xl sm:text-5xl">{studio.name}</h2>
 
         <Card className="mt-6 !rounded-2xl !border-0 !bg-panel ring-1 ring-edge">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">

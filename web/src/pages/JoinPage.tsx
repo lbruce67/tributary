@@ -4,6 +4,7 @@ import { api, type ParticipantInfo } from "../lib/api";
 import { Lobby, type LobbyResult } from "../components/Lobby";
 import { RoomView } from "../components/RoomView";
 import { Button, Card, Input } from "../components/ui";
+import { DcLogo } from "../components/Brand";
 
 type InviteInfo = { session: { id: string; title: string; status: string }; studioName: string };
 type Joined = { participant: ParticipantInfo; token: string; session: { id: string; title: string } };
@@ -11,10 +12,8 @@ type Joined = { participant: ParticipantInfo; token: string; session: { id: stri
 function GuestShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-ink">
-      <header className="border-b border-edge bg-panel px-6 py-3">
-        <span className="bg-gradient-to-r from-accent-2 to-accent bg-clip-text text-2xl font-bold tracking-tight text-transparent">
-          Tributary
-        </span>
+      <header className="border-b border-edge bg-ink px-6 py-3">
+        <DcLogo size="sm" />
       </header>
       <main className="flex min-h-[calc(100vh-57px)] items-center justify-center p-6">{children}</main>
     </div>

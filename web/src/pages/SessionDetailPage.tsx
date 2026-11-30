@@ -12,6 +12,7 @@ import {
 } from "../lib/api";
 import { CopyInviteButton } from "../components/CopyInviteButton";
 import { Badge, Button, Card, formatBytes, formatDuration, statusTone } from "../components/ui";
+import { DcLogo } from "../components/Brand";
 
 const ACTIVE_STATES = ["recording", "uploading", "uploaded", "processing", "queued"];
 
@@ -101,12 +102,10 @@ export function SessionDetailPage() {
 
   return (
     <div className="min-h-screen bg-ink">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-edge bg-panel px-6 py-3">
-        <h1 className="text-2xl">
-          <span className="bg-gradient-to-r from-accent-2 to-accent bg-clip-text font-bold tracking-tight text-transparent">
-            Tributary
-          </span>
-        </h1>
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-edge bg-ink px-6 py-3">
+        <Link to="/" aria-label="Studios" className="inline-flex">
+          <DcLogo size="sm" />
+        </Link>
         <Link to={`/studios/${session.studio_id}`} className="text-sm text-gray-400 hover:text-white">
           ← Back to studio
         </Link>
@@ -115,7 +114,7 @@ export function SessionDetailPage() {
       <main className="mx-auto max-w-5xl p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">{session.title}</h2>
+            <h2 className="text-4xl sm:text-5xl">{session.title}</h2>
             <div className="mt-1 flex items-center gap-2 text-sm text-gray-400">
               <Badge tone={statusTone(session.status)}>{session.status}</Badge>
               <span>{new Date(session.created_at).toLocaleString()}</span>
@@ -202,9 +201,9 @@ export function SessionDetailPage() {
             <Card key={recording.id} className="mt-6 !rounded-2xl !border-0 !bg-panel ring-1 ring-edge">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="font-semibold">
+                <h2 className="text-2xl">
                   Take {recordings.length - index}
-                  <span className="ml-2 text-sm font-normal text-gray-400">
+                  <span className="ml-2 font-sans text-sm font-normal normal-case tracking-normal text-gray-400">
                     {new Date(recording.started_at_ms).toLocaleString()}
                     {recording.stopped_at_ms &&
                       ` · ${formatDuration(recording.stopped_at_ms - recording.started_at_ms)}`}
@@ -301,18 +300,17 @@ export function SessionDetailPage() {
             {/* Exports + transcription */}
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <Button
-                variant="ghost"
                 disabled={readyTracks.length === 0}
                 onClick={() => void createExport(recording.id, "mixed_video")}
               >
-                Create mixed video
+                Make episode MP4
               </Button>
               <Button
                 variant="ghost"
                 disabled={readyTracks.length === 0}
                 onClick={() => void createExport(recording.id, "mixed_audio")}
               >
-                Create mixed audio
+                Make episode audio (WAV)
               </Button>
               <Button
                 variant="ghost"

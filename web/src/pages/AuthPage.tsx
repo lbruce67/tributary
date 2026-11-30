@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type User } from "../lib/api";
-import { Button, Card, Input } from "../components/ui";
+import { Button, Input } from "../components/ui";
+import { DcLogo } from "../components/Brand";
 
 export function AuthPage({ onAuthed }: { onAuthed: (user: User) => void }) {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -29,52 +30,95 @@ export function AuthPage({ onAuthed }: { onAuthed: (user: User) => void }) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-ink p-6">
-      <Card className="w-full max-w-sm !rounded-2xl !border-0 !bg-panel !p-8 ring-1 ring-edge">
-        <h1 className="text-center text-3xl">
-          <span className="bg-gradient-to-r from-accent-2 to-accent bg-clip-text font-bold tracking-tight text-transparent">
-            Tributary
-          </span>
-        </h1>
-        <div className="mt-6 text-center">
-          <h2 className="text-2xl font-bold tracking-tight">
-            {mode === "login" ? "Sign in to your studio" : "Create your host account"}
-          </h2>
-          <p className="mt-2 text-sm text-gray-400">
-            {mode === "login"
-              ? "Same email and password as v8.bdcb-tasks."
-              : "Set up your host account and start recording."}
+    <div className="flex min-h-screen flex-wrap bg-ink">
+      <section className="flex min-w-0 flex-[999_1_560px] flex-col justify-between gap-12 border-edge px-8 py-10 sm:px-16 sm:py-14 lg:border-r">
+        <DcLogo size="lg" />
+        <div className="flex max-w-2xl flex-col gap-5">
+          <p className="text-sm font-medium uppercase tracking-[0.15em] text-gray-300">Auto retail raw</p>
+          <p className="dc-grad-text font-display text-6xl leading-[0.98] uppercase sm:text-7xl lg:text-[88px]">
+            Real talk.
+            <br />
+            Real legends.
+            <br />
+            No B.S.
+          </p>
+          <p className="max-w-lg text-lg leading-relaxed text-gray-300">
+            Record the show here: every host and guest on their own track, in full quality, straight into the
+            DealerCast content queue.
           </p>
         </div>
-        <div className="mt-5 flex flex-col gap-3">
+        <p className="text-sm text-gray-500">Rob Mudd · Larry Bruce · Jason Harris</p>
+      </section>
+      <section className="flex min-w-0 flex-[1_1_440px] items-center justify-center bg-[#0b0b0b] px-8 py-12 sm:px-14">
+        <form
+          className="flex w-full max-w-sm flex-col gap-4"
+          aria-label={mode === "login" ? "Sign in" : "Create account"}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <div className="flex flex-col gap-2">
+            <h1 className="text-4xl">{mode === "login" ? "Sign in to the studio" : "Create your host account"}</h1>
+            <p className="text-sm text-gray-400">
+              {mode === "login"
+                ? "Same email and password as v8.bdcb-tasks."
+                : "Set up your host account and start recording."}
+            </p>
+          </div>
           {mode === "register" && (
-            <Input placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} />
+            <label className="flex flex-col gap-1.5 text-sm font-semibold text-gray-300">
+              Your name
+              <Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" className="!h-12 !text-base" />
+            </label>
           )}
-          <Input
-            placeholder="Email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <Input
-            placeholder="Password (8+ characters)"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void submit()}
-          />
-          {error && <p className="text-sm text-rec">{error}</p>}
-          <Button className="w-full" onClick={() => void submit()} disabled={busy}>
+          <label className="flex flex-col gap-1.5 text-sm font-semibold text-gray-300">
+            Email
+            <Input
+              type="email"
+              placeholder="you@thedealercast.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              className="!h-12 !text-base"
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-sm font-semibold text-gray-300">
+            Password
+            <Input
+              type="password"
+              placeholder="8+ characters"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              className="!h-12 !text-base"
+            />
+          </label>
+          {error && (
+            <p role="alert" className="text-sm text-rec">
+              {error}
+            </p>
+          )}
+          <Button type="submit" className="!h-13 w-full !text-lg" disabled={busy}>
             {mode === "login" ? "Sign in" : "Create account"}
           </Button>
           <button
+            type="button"
             onClick={() => setMode(mode === "login" ? "register" : "login")}
-            className="text-sm text-gray-400 hover:text-white"
+            className="min-h-11 text-sm text-gray-400 hover:text-white"
           >
-            {mode === "login" ? "New here? Create an account" : "Have an account? Sign in"}
+            {mode === "login" ? (
+              <>
+                New here? <span className="text-accent">Create an account</span>
+              </>
+            ) : (
+              <>
+                Have an account? <span className="text-accent">Sign in</span>
+              </>
+            )}
           </button>
-        </div>
-      </Card>
+        </form>
+      </section>
     </div>
   );
 }
