@@ -183,7 +183,8 @@ async function transcribeRecording(transcriptId: string): Promise<void> {
       if (!fs.existsSync(wav)) continue;
 
       // whisper.cpp wants 16kHz mono 16-bit WAV
-      const wav16 = path.join(DATA_DIR, "media", `${track.id}.16k.wav`);
+      // Per job, so a re-transcribe that starts while another is still running never overwrites its file.
+      const wav16 = path.join(DATA_DIR, "media", `${track.id}.${transcriptId}.16k.wav`);
       await run(process.env.FFMPEG_PATH ?? "ffmpeg", ["-y", "-i", wav, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wav16]);
 
       if (TRANSCRIBE_URL) {
@@ -199,7 +200,7 @@ async function transcribeRecording(transcriptId: string): Promise<void> {
         continue;
       }
 
-      const outPrefix = path.join(DATA_DIR, "media", `${track.id}.whisper`);
+      const outPrefix = path.join(DATA_DIR, "media", `${track.id}.${transcriptId}.whisper`);
       await run(WHISPER_CLI, [
         "-m", MODEL_PATH,
         "-f", wav16,
