@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { copyText } from "../lib/copyText";
+import { publicOrigin } from "../lib/publicUrl";
 import { useRoom, type RoomConfig } from "../lib/useRoom";
 import { Badge, Button, Input, formatBytes, formatDuration } from "./ui";
 import { ChatPanel } from "./ChatPanel";
 import { Teleprompter } from "./Teleprompter";
 import { VideoTile } from "./VideoTile";
+import { DcLogo } from "./Brand";
 import {
   CamIcon,
   CamOffIcon,
@@ -155,13 +157,11 @@ export function RoomView({
   return (
     <div className="flex h-screen flex-col">
       {/* Header */}
-      <header className="flex items-center justify-between border-b border-edge bg-panel px-5 py-3">
+      <header className="flex items-center justify-between border-b border-edge bg-ink px-5 py-3">
         <div className="flex items-center gap-3">
-          <span className="bg-gradient-to-r from-accent-2 to-accent bg-clip-text font-bold tracking-tight text-transparent">
-            Tributary
-          </span>
+          <DcLogo size="sm" />
           <span className="h-4 w-px bg-edge" />
-          <span className="text-sm text-gray-300">{sessionTitle}</span>
+          <span className="font-display text-lg uppercase tracking-wide text-gray-100">{sessionTitle}</span>
           {!room.connected && <Badge tone="yellow">reconnecting…</Badge>}
         </div>
         <div className="flex items-center gap-3">
@@ -178,7 +178,7 @@ export function RoomView({
               onClick={() => {
                 const token = room.watchToken;
                 if (!token) return;
-                void copyText(`${location.origin}/watch/${token}`).then((ok) => {
+                void copyText(`${publicOrigin()}/watch/${token}`).then((ok) => {
                   if (!ok) return;
                   setWatchCopied(true);
                   window.setTimeout(() => setWatchCopied(false), 2000);

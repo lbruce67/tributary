@@ -49,6 +49,17 @@ registerWatchRoutes(app);
 
 app.get("/api/health", async () => ({ ok: true, name: "tributary", now: Date.now() }));
 
+/**
+ * The address guests are sent to (invite and watch links). TRIBUTARY_PUBLIC_URL, e.g. https://studio.thedealercast.com,
+ * lets the studio embedded in V8 keep its own address for sign-in while every link it hands out uses the show's domain.
+ * Unset: links use whatever address the page was opened on.
+ */
+function publicUrl(): string | null {
+  const raw = (process.env.TRIBUTARY_PUBLIC_URL ?? "").trim().replace(/\/+$/, "");
+  return /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(raw) ? raw : null;
+}
+app.get("/api/config", async () => ({ public_url: publicUrl() }));
+
 // SFU access token for the joining participant (participant bearer auth).
 app.post("/api/livekit-token", async (req, reply) => {
   const participant = participantFromRequest(req);
@@ -97,7 +108,7 @@ if (fs.existsSync(webDist)) {
 
 app
   .listen({ port: PORT, host: "0.0.0.0" })
-  .then(() => console.log(`Tributary server listening on http://localhost:${PORT}`))
+  .then(() => console.log(`The DealerCast Studio (Tributary) listening on http://localhost:${PORT}`))
   .catch((err) => {
     console.error(err);
     process.exit(1);

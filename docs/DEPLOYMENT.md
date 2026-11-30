@@ -25,6 +25,7 @@ Optional environment:
 | `ICE_SERVERS` | JSON array of RTCIceServer for STUN/TURN | Google STUN |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | enable SFU mode for >6 participants | unset (mesh) |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | binaries | `ffmpeg` / `ffprobe` on PATH |
+| `TRIBUTARY_PUBLIC_URL` | https address guest invite and watch links use (e.g. `https://studio.thedealercast.com`) | unset: the address the page was opened on |
 
 ## 2. HTTPS reverse proxy (Caddy — easiest)
 
@@ -37,6 +38,26 @@ studio.example.com {
 
 Caddy provisions Let's Encrypt automatically and proxies WebSockets without extra config.
 nginx works too — just ensure `Upgrade`/`Connection` headers are forwarded for `/ws`.
+
+### The DealerCast Studio: `studio.thedealercast.com`
+
+The studio is branded as **The DealerCast Studio** and served on two names by the same process:
+
+| Address | Who uses it |
+|---|---|
+| `https://studio.thedealercast.com` | Hosts opening the studio directly; every guest invite and watch link |
+| `https://tributary.bdcb-tasks.work` | The studio embedded in V8 (`v8.bdcb-tasks.work/studio`). Same site as V8, so its sign-in cookie keeps working inside V8's frame. Browsers drop `SameSite=Lax` cookies in a frame from another site, so moving the embed to `thedealercast.com` would break its automatic sign-in. |
+
+1. **DNS** at the `thedealercast.com` DNS host: an `A` record `studio` → the VM's public IP (or a `CNAME` to the tunnel hostname if the VM is behind Cloudflare Tunnel). The WordPress site on the apex is unaffected.
+2. **Proxy** on the VM, next to the existing site block:
+   ```
+   studio.thedealercast.com {
+       reverse_proxy localhost:4100
+   }
+   ```
+   (Cloudflare Tunnel: add a public hostname `studio.thedealercast.com` → `http://localhost:4100`.) Camera and microphone only work over HTTPS.
+3. **Links**: add `TRIBUTARY_PUBLIC_URL=https://studio.thedealercast.com` to `/etc/tributary/tributary.env`, then `sudo systemctl restart tributary`. Set it only once step 2 answers, or invite links will point at an address that is not up yet.
+4. **Check**: `curl -fsS https://studio.thedealercast.com/api/health` and `curl -fsS https://studio.thedealercast.com/api/config` (shows the public address).
 
 **Quick alternatives without a public server:**
 - **Tailscale Funnel**: `tailscale funnel 4100` → public HTTPS URL.

@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { api, type User } from "./lib/api";
+import { loadPublicUrl } from "./lib/publicUrl";
 import { AuthPage } from "./pages/AuthPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { StudioPage } from "./pages/StudioPage";
@@ -21,6 +22,7 @@ function App() {
     location.pathname.startsWith("/join/") || location.pathname.startsWith("/watch/");
 
   useEffect(() => {
+    void loadPublicUrl();
     api<{ user: User | null }>("/api/auth/me")
       .then((res) => setUser(res.user))
       .catch(() => setUser(null))

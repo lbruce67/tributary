@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import Hls from "hls.js";
+import { DcLogo } from "../components/Brand";
 
 type WatchInfo = { title: string; live: boolean; hlsUrl: string | null };
 
@@ -82,11 +83,9 @@ export function WatchPage() {
 
   return (
     <div className="min-h-screen bg-ink">
-      <header className="flex items-center justify-between gap-3 border-b border-edge bg-panel px-6 py-3">
-        <div className="flex min-w-0 items-baseline gap-3">
-          <span className="bg-gradient-to-r from-accent-2 to-accent bg-clip-text text-2xl font-bold tracking-tight text-transparent">
-            Tributary
-          </span>
+      <header className="flex items-center justify-between gap-3 border-b border-edge bg-ink px-6 py-3">
+        <div className="flex min-w-0 items-center gap-4">
+          <DcLogo size="sm" />
           <h1 className="truncate text-sm text-gray-400">{info?.title ?? "…"}</h1>
         </div>
         {info?.live ? (

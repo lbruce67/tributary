@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { copyText } from "../lib/copyText";
+import { publicOrigin } from "../lib/publicUrl";
 import { Button, Input } from "./ui";
 
 export function inviteUrl(token: string): string {
-  return `${location.origin}/join/${token}`;
+  return `${publicOrigin()}/join/${token}`;
 }
 
 /** Copies the guest link. If the browser refuses, the link is shown so it can be copied by hand. */
