@@ -16,6 +16,7 @@ import {
   wavTrackPath,
 } from "../lib/storage.js";
 import { broadcast } from "../lib/rooms.js";
+import { removeExportMedia, removeTrackMedia } from "../lib/session-media.js";
 import {
   enhanceWav,
   hasSubtitlesFilter,
@@ -239,6 +240,11 @@ async function processTrack(trackId: string): Promise<void> {
     );
     notifyTrack(track.session_id, trackId, "failed");
   }
+  // The session was deleted while this take was encoding. Drop anything it just wrote.
+  if (!getTrack(trackId)) {
+    removeTrackMedia(trackId);
+    return;
+  }
   checkRecordingComplete(track.recording_id);
 }
 
@@ -254,6 +260,7 @@ export function queueEnhanceTrack(trackId: string): boolean {
     } catch (err) {
       console.error(`[jobs] enhance ${trackId} failed:`, err);
     }
+    if (!getTrack(trackId)) removeTrackMedia(trackId);
   });
   return true;
 }
@@ -409,4 +416,5 @@ async function renderExport(exportId: string): Promise<void> {
     broadcast(exp.session_id, { t: "export-status", exportId, status: "failed" });
     notifyExportFinished(exportId);
   }
+  if (!db.prepare("SELECT id FROM exports WHERE id = ?").get(exportId)) removeExportMedia(exportId);
 }

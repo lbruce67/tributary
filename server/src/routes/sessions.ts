@@ -11,10 +11,12 @@ import {
 import { newId, requireUser } from "../lib/auth.js";
 import { newToken } from "../lib/ids.js";
 import { startRecording, stopRecording } from "../lib/recording.js";
-import { MAX_ROOM_PARTICIPANTS, roomSize } from "../lib/rooms.js";
+import { closeRoom, MAX_ROOM_PARTICIPANTS, roomSize } from "../lib/rooms.js";
+import { listSessionMedia, removeCapturedMedia } from "../lib/session-media.js";
 import { sessionOwnedByUser } from "./studios.js";
 
 const joinSchema = z.object({ name: z.string().min(1).max(80) });
+const titleSchema = z.string().trim().min(1).max(200);
 
 export function registerSessionRoutes(app: FastifyInstance): void {
   // ---- Host: session detail ----
@@ -186,7 +188,12 @@ export function registerSessionRoutes(app: FastifyInstance): void {
     const { sessionId } = req.params as { sessionId: string };
     const session = sessionOwnedByUser(sessionId, user.id);
     if (!session) return reply.code(404).send({ error: "Session not found" });
-    const body = (req.body ?? {}) as { autoRecord?: boolean; waitingRoom?: boolean };
+    const body = (req.body ?? {}) as { autoRecord?: boolean; waitingRoom?: boolean; title?: string };
+    if (body.title !== undefined) {
+      const parsed = titleSchema.safeParse(body.title);
+      if (!parsed.success) return reply.code(400).send({ error: "Session title is required" });
+      db.prepare("UPDATE sessions SET title = ? WHERE id = ?").run(parsed.data, sessionId);
+    }
     if (typeof body.autoRecord === "boolean") {
       db.prepare("UPDATE sessions SET auto_record = ? WHERE id = ?").run(
         body.autoRecord ? 1 : 0,
@@ -199,6 +206,24 @@ export function registerSessionRoutes(app: FastifyInstance): void {
         sessionId
       );
     }
+    return { ok: true, session: sessionOwnedByUser(sessionId, user.id) };
+  });
+
+  // ---- Delete session, including every video and audio file it owns ----
+  app.delete("/api/sessions/:sessionId", async (req, reply) => {
+    const user = requireUser(req, reply);
+    if (!user) return;
+    const { sessionId } = req.params as { sessionId: string };
+    const session = sessionOwnedByUser(sessionId, user.id);
+    if (!session) return reply.code(404).send({ error: "Session not found" });
+    const { trackIds, exportIds } = listSessionMedia(sessionId);
+    closeRoom(sessionId);
+    stopRecording(sessionId);
+    db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
+    const sweep = () => removeCapturedMedia(trackIds, exportIds);
+    sweep();
+    // A take that was already encoding can write its file after the first sweep.
+    setTimeout(sweep, 5000);
     return { ok: true };
   });
 

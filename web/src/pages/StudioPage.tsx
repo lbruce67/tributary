@@ -16,6 +16,9 @@ export function StudioPage() {
   const [memberError, setMemberError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [sessionError, setSessionError] = useState<string | null>(null);
 
   const load = async () => {
     const res = await api<{ studio: Studio; sessions: Session[]; role: string }>(
@@ -49,12 +52,46 @@ export function StudioPage() {
   const createSession = async () => {
     if (!title.trim()) return;
     setBusy(true);
+    setSessionError(null);
     try {
       await api(`/api/studios/${studioId}/sessions`, { body: { title: title.trim() } });
       setTitle("");
       await load();
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : "Could not create session");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const saveTitle = async (sessionId: string) => {
+    const next = editTitle.trim();
+    if (!next) return;
+    setSessionError(null);
+    try {
+      await api(`/api/sessions/${sessionId}`, { method: "PATCH", body: { title: next } });
+      setEditingId(null);
+      await load();
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : "Could not rename session");
+    }
+  };
+
+  const deleteSession = async (session: Session) => {
+    if (
+      !confirm(
+        `Delete "${session.title}"? This removes the session and all of its video and audio. This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setSessionError(null);
+    try {
+      await api(`/api/sessions/${session.id}`, { method: "DELETE" });
+      if (editingId === session.id) setEditingId(null);
+      await load();
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : "Could not delete session");
     }
   };
 
@@ -89,6 +126,7 @@ export function StudioPage() {
               Create
             </Button>
           </div>
+          {sessionError && <p className="mt-2 text-sm text-rec">{sessionError}</p>}
         </Card>
 
         <div className="mt-6 flex flex-col gap-3">
@@ -97,16 +135,47 @@ export function StudioPage() {
               key={session.id}
               className="flex flex-col gap-4 !rounded-2xl !border-0 !bg-panel ring-1 ring-edge transition-colors hover:ring-accent/50 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div>
-                <Link to={`/sessions/${session.id}`} className="font-semibold hover:text-accent-2">
-                  {session.title}
-                </Link>
+              <div className="min-w-0 flex-1">
+                {editingId === session.id ? (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && void saveTitle(session.id)}
+                      aria-label="Session title"
+                    />
+                    <Button onClick={() => void saveTitle(session.id)} disabled={!editTitle.trim()}>
+                      Save
+                    </Button>
+                    <Button variant="ghost" onClick={() => setEditingId(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                ) : (
+                  <Link to={`/sessions/${session.id}`} className="font-semibold hover:text-accent-2">
+                    {session.title}
+                  </Link>
+                )}
                 <div className="mt-1 flex items-center gap-2 text-sm text-gray-400">
                   <Badge tone={statusTone(session.status)}>{session.status}</Badge>
                   <span>{new Date(session.created_at).toLocaleString()}</span>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {editingId !== session.id && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setEditingId(session.id);
+                      setEditTitle(session.title);
+                    }}
+                  >
+                    Rename
+                  </Button>
+                )}
+                <Button variant="danger" onClick={() => void deleteSession(session)}>
+                  Delete
+                </Button>
                 <CopyInviteButton token={session.invite_token} />
                 <Link to={`/sessions/${session.id}/room`}>
                   <Button>Enter studio</Button>
@@ -172,8 +241,9 @@ export function StudioPage() {
           )}
           {memberError && <p className="mt-2 text-sm text-rec">{memberError}</p>}
           <p className="mt-2 text-xs text-gray-500">
-            Editors can create sessions, record, edit, and export. Owners can also manage the team
-            and delete the studio.
+            Editors can create, rename, and delete sessions, then record, edit, and export.
+            Deleting a session removes its video and audio. Owners can also manage the team and
+            delete the studio.
           </p>
         </Card>
       </main>
