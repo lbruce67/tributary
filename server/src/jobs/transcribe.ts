@@ -11,6 +11,7 @@ import {
   type TrackRow,
 } from "../lib/db.js";
 import { newId } from "../lib/ids.js";
+import { removeTrackMedia } from "../lib/session-media.js";
 import { DATA_DIR, wavTrackPath } from "../lib/storage.js";
 import { broadcast } from "../lib/rooms.js";
 import { enqueue } from "./pipeline.js";
@@ -152,6 +153,7 @@ async function transcribeRecording(transcriptId: string): Promise<void> {
   };
 
   update({ status: "processing" });
+  const usedTrackIds: string[] = [];
   try {
     if (!TRANSCRIBE_URL) await ensureModel();
 
@@ -172,6 +174,7 @@ async function transcribeRecording(transcriptId: string): Promise<void> {
       }
     }
     const tracks = [...byParticipant.values()];
+    usedTrackIds.push(...tracks.map((t) => t.id));
     if (tracks.length === 0) throw new Error("No ready audio tracks to transcribe");
 
     const allSegments: TranscriptSegment[] = [];
@@ -249,6 +252,10 @@ async function transcribeRecording(transcriptId: string): Promise<void> {
         ? " (whisper-cli is not installed; set TRANSCRIBE_URL to use the faster-whisper server instead)"
         : "";
     update({ status: "failed", error: (message + hint).slice(0, 2000) });
+  }
+  for (const trackId of usedTrackIds) {
+    const stillThere = db.prepare("SELECT id FROM tracks WHERE id = ?").get(trackId);
+    if (!stillThere) removeTrackMedia(trackId);
   }
 }
 

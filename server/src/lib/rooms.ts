@@ -153,6 +153,21 @@ function admitToRoom(client: Client): void {
   maybeAutoRecord(client.sessionId);
 }
 
+/** Disconnect everyone in a session. Used when the session itself is deleted. */
+export function closeRoom(sessionId: string): void {
+  cancelEmptyRoomStop(sessionId);
+  const clients = rooms.get(sessionId);
+  rooms.delete(sessionId);
+  if (!clients) return;
+  for (const client of clients.values()) {
+    try {
+      client.socket.close(1000, "session deleted");
+    } catch {
+      // The socket was already closed.
+    }
+  }
+}
+
 export function removeClient(client: Client): void {
   const r = rooms.get(client.sessionId);
   if (!r) return;

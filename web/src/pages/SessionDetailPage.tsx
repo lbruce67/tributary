@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   api,
   type ExportItem,
@@ -11,7 +11,7 @@ import {
   type TranscriptSummary,
 } from "../lib/api";
 import { CopyInviteButton } from "../components/CopyInviteButton";
-import { Badge, Button, Card, formatBytes, formatDuration, statusTone } from "../components/ui";
+import { Badge, Button, Card, Input, formatBytes, formatDuration, statusTone } from "../components/ui";
 import { DcLogo } from "../components/Brand";
 import { SendToDealerCast } from "../components/SendToDealerCast";
 
@@ -48,6 +48,10 @@ function TranscriptViewer({ recordingId }: { recordingId: string }) {
 
 export function SessionDetailPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
+  const navigate = useNavigate();
+  const [renaming, setRenaming] = useState(false);
+  const [title, setTitle] = useState("");
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [participants, setParticipants] = useState<SessionParticipant[]>([]);
   const [recordings, setRecordings] = useState<Recording[]>([]);
@@ -99,6 +103,38 @@ export function SessionDetailPage() {
     await load();
   };
 
+  const saveTitle = async () => {
+    if (!session) return;
+    const next = title.trim();
+    if (!next) return;
+    setSessionError(null);
+    try {
+      await api(`/api/sessions/${session.id}`, { method: "PATCH", body: { title: next } });
+      setRenaming(false);
+      await load();
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : "Could not rename session");
+    }
+  };
+
+  const deleteSession = async () => {
+    if (!session) return;
+    if (
+      !confirm(
+        `Delete "${session.title}"? This removes the session and all of its video and audio. This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setSessionError(null);
+    try {
+      await api(`/api/sessions/${session.id}`, { method: "DELETE" });
+      navigate(`/studios/${session.studio_id}`);
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : "Could not delete session");
+    }
+  };
+
   if (!session) return <div className="min-h-screen bg-ink p-6 text-sm text-gray-400">Loading…</div>;
 
   return (
@@ -114,14 +150,46 @@ export function SessionDetailPage() {
 
       <main className="mx-auto max-w-5xl p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-4xl sm:text-5xl">{session.title}</h2>
+          <div className="min-w-0 flex-1">
+            {renaming ? (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && void saveTitle()}
+                  aria-label="Session title"
+                />
+                <Button onClick={() => void saveTitle()} disabled={!title.trim()}>
+                  Save
+                </Button>
+                <Button variant="ghost" onClick={() => setRenaming(false)}>
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <h2 className="text-4xl sm:text-5xl">{session.title}</h2>
+            )}
             <div className="mt-1 flex items-center gap-2 text-sm text-gray-400">
               <Badge tone={statusTone(session.status)}>{session.status}</Badge>
               <span>{new Date(session.created_at).toLocaleString()}</span>
             </div>
+            {sessionError && <p className="mt-2 text-sm text-rec">{sessionError}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
+            {!renaming && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setTitle(session.title);
+                  setRenaming(true);
+                }}
+              >
+                Rename
+              </Button>
+            )}
+            <Button variant="danger" onClick={() => void deleteSession()}>
+              Delete
+            </Button>
             {!session.ended_at && (
               <>
                 <CopyInviteButton token={session.invite_token} />
