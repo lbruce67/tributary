@@ -19,6 +19,7 @@ export function StudioPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [sendingId, setSendingId] = useState<string | null>(null);
 
   const load = async () => {
     const res = await api<{ studio: Studio; sessions: Session[]; role: string }>(
@@ -48,6 +49,28 @@ export function StudioPage() {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studioId]);
+
+  const editorMoving = sessions.some((s) => s.editor_state === "preparing" || s.editor_state === "sending");
+  useEffect(() => {
+    if (!editorMoving) return;
+    const timer = setInterval(() => void load(), 4000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorMoving, studioId]);
+
+  const sendToEditor = async (session: Session) => {
+    if (!session.send_recording_id) return;
+    setSendingId(session.id);
+    setSessionError(null);
+    try {
+      await api(`/api/recordings/${session.send_recording_id}/dealercast`, { body: {} });
+      await load();
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : "Could not send this episode to the editor");
+    } finally {
+      setSendingId(null);
+    }
+  };
 
   const createSession = async () => {
     if (!title.trim()) return;
@@ -156,10 +179,24 @@ export function StudioPage() {
                     {session.title}
                   </Link>
                 )}
-                <div className="mt-1 flex items-center gap-2 text-sm text-gray-400">
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-400">
                   <Badge tone={statusTone(session.status)}>{session.status}</Badge>
+                  {session.editor_state === "sent" && (
+                    <Badge tone="green">
+                      Sent to editor{session.editor_public_id ? ` · ${session.editor_public_id}` : ""}
+                    </Badge>
+                  )}
+                  {(session.editor_state === "preparing" || session.editor_state === "sending") && (
+                    <Badge tone="yellow">Sending to editor</Badge>
+                  )}
+                  {session.editor_state === "failed" && (
+                    <Badge tone="red">Editor did not accept this</Badge>
+                  )}
                   <span>{new Date(session.created_at).toLocaleString()}</span>
                 </div>
+                {session.editor_state === "failed" && session.editor_error && (
+                  <p className="mt-1 text-xs text-rec">{session.editor_error}</p>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {editingId !== session.id && (
@@ -177,6 +214,30 @@ export function StudioPage() {
                   Delete
                 </Button>
                 <CopyInviteButton token={session.invite_token} />
+                <Button
+                  disabled={
+                    !session.send_recording_id ||
+                    sendingId === session.id ||
+                    session.editor_state === "preparing" ||
+                    session.editor_state === "sending"
+                  }
+                  title={
+                    session.send_recording_id
+                      ? "Send this episode to the DealerCast editor for editing and clip production"
+                      : session.editor_state === "sent"
+                        ? "This episode is already with the editor"
+                        : "Record a take and wait until it is ready"
+                  }
+                  onClick={() => void sendToEditor(session)}
+                >
+                  {sendingId === session.id
+                    ? "Sending…"
+                    : session.editor_state === "sent" && !session.send_recording_id
+                      ? "Sent to editor"
+                      : session.editor_state === "failed"
+                        ? "Send to editor again"
+                        : "Send to editor"}
+                </Button>
                 <Link to={`/sessions/${session.id}/room`}>
                   <Button>Enter studio</Button>
                 </Link>

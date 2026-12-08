@@ -63,7 +63,28 @@ export function registerStudioRoutes(app: FastifyInstance): void {
     const studio = studioForMember(studioId, user.id);
     if (!studio) return reply.code(404).send({ error: "Studio not found" });
     const sessions = db
-      .prepare("SELECT * FROM sessions WHERE studio_id = ? ORDER BY created_at DESC")
+      .prepare(
+        `SELECT s.*,
+           (SELECT r.id FROM recordings r
+             WHERE r.session_id = s.id AND r.status = 'ready'
+               AND NOT EXISTS (
+                 SELECT 1 FROM dealercast_handoffs h
+                 WHERE h.recording_id = r.id AND h.state IN ('sent', 'preparing', 'sending')
+               )
+             ORDER BY r.started_at_ms DESC LIMIT 1) AS send_recording_id,
+           (SELECT h.state FROM dealercast_handoffs h
+             WHERE h.session_id = s.id
+             ORDER BY CASE h.state WHEN 'sent' THEN 0 WHEN 'sending' THEN 1 WHEN 'preparing' THEN 2 ELSE 3 END,
+                      h.updated_at DESC
+             LIMIT 1) AS editor_state,
+           (SELECT h.public_id FROM dealercast_handoffs h
+             WHERE h.session_id = s.id AND h.public_id IS NOT NULL
+             ORDER BY h.updated_at DESC LIMIT 1) AS editor_public_id,
+           (SELECT h.error FROM dealercast_handoffs h
+             WHERE h.session_id = s.id AND h.state = 'failed'
+             ORDER BY h.updated_at DESC LIMIT 1) AS editor_error
+         FROM sessions s WHERE s.studio_id = ? ORDER BY s.created_at DESC`
+      )
       .all(studioId);
     return { studio, sessions, role: studio.role };
   });
