@@ -50,6 +50,12 @@ export type Session = {
   ended_at: number | null;
   auto_record?: number;
   waiting_room?: number;
+  /** Latest finished take that has not already been sent to the editor. */
+  send_recording_id?: string | null;
+  /** Best handoff on this episode: sent, sending, preparing, or failed. */
+  editor_state?: "sent" | "sending" | "preparing" | "failed" | null;
+  editor_public_id?: string | null;
+  editor_error?: string | null;
 };
 export type Recording = {
   id: string;
