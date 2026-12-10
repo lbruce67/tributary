@@ -238,6 +238,9 @@ export function StudioPage() {
                         ? "Send to editor again"
                         : "Send to editor"}
                 </Button>
+                <Link to={`/sessions/${session.id}`}>
+                  <Button variant="ghost">Open session</Button>
+                </Link>
                 <Link to={`/sessions/${session.id}/room`}>
                   <Button>Enter studio</Button>
                 </Link>

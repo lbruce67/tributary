@@ -59,6 +59,7 @@ export function SessionDetailPage() {
   const [exports, setExports] = useState<ExportItem[]>([]);
   const [transcripts, setTranscripts] = useState<TranscriptSummary[]>([]);
   const [openTranscripts, setOpenTranscripts] = useState<Set<string>>(new Set());
+  const [releasingId, setReleasingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await api<{
@@ -101,6 +102,26 @@ export function SessionDetailPage() {
   const reprocess = async (trackId: string) => {
     await api(`/api/tracks/${trackId}/reprocess`, { body: {} });
     await load();
+  };
+
+  const stopAndProcess = async (recordingId: string) => {
+    if (
+      !confirm(
+        "Stop the tracks that are still recording and process this take with the media that arrived? A track that never uploaded is left out."
+      )
+    ) {
+      return;
+    }
+    setSessionError(null);
+    setReleasingId(recordingId);
+    try {
+      await api(`/api/recordings/${recordingId}/release`, { body: {} });
+      await load();
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : "Could not stop the open tracks");
+    } finally {
+      setReleasingId(null);
+    }
   };
 
   const saveTitle = async () => {
@@ -279,7 +300,17 @@ export function SessionDetailPage() {
                   </span>
                 </h2>
               </div>
-              <Badge tone={statusTone(recording.status)}>{recording.status}</Badge>
+              <div className="flex items-center gap-2">
+                {recTracks.some((t) => t.status === "recording") && (
+                  <Button
+                    disabled={releasingId === recording.id}
+                    onClick={() => void stopAndProcess(recording.id)}
+                  >
+                    {releasingId === recording.id ? "Stopping…" : "Stop and process"}
+                  </Button>
+                )}
+                <Badge tone={statusTone(recording.status)}>{recording.status}</Badge>
+              </div>
             </div>
             <SendToDealerCast recordingId={recording.id} ready={recording.status === "ready" && readyTracks.length > 0} />
 

@@ -10,6 +10,7 @@ import {
 } from "../lib/db.js";
 import { newId, requireUser } from "../lib/auth.js";
 import { newToken } from "../lib/ids.js";
+import { releaseOpenTracks } from "../jobs/pipeline.js";
 import { startRecording, stopRecording } from "../lib/recording.js";
 import { closeRoom, MAX_ROOM_PARTICIPANTS, roomSize } from "../lib/rooms.js";
 import { listSessionMedia, removeCapturedMedia } from "../lib/session-media.js";
@@ -263,5 +264,19 @@ export function registerSessionRoutes(app: FastifyInstance): void {
     const result = stopRecording(sessionId);
     if (!result.ok) return reply.code(409).send({ error: result.error ?? "Not recording" });
     return { ok: true };
+  });
+
+  // A guest who left mid-take stays "recording" and blocks the rest of the take.
+  app.post("/api/recordings/:recordingId/release", async (req, reply) => {
+    const user = requireUser(req, reply);
+    if (!user) return;
+    const { recordingId } = req.params as { recordingId: string };
+    const recording = db
+      .prepare("SELECT * FROM recordings WHERE id = ?")
+      .get(recordingId) as RecordingRow | undefined;
+    if (!recording) return reply.code(404).send({ error: "Recording not found" });
+    const session = sessionOwnedByUser(recording.session_id, user.id);
+    if (!session) return reply.code(404).send({ error: "Recording not found" });
+    return releaseOpenTracks(recordingId);
   });
 }
