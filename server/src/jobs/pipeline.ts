@@ -294,6 +294,63 @@ export function checkRecordingComplete(recordingId: string): void {
   broadcast(recording.session_id, { t: "recording-ready", recordingId, status });
 }
 
+/** Chunks the processor can assemble: a prefix starting at 0, with no gaps. */
+function contiguousChunkCount(trackId: string): number {
+  const rows = db
+    .prepare("SELECT idx FROM chunks WHERE track_id = ? ORDER BY idx ASC")
+    .all(trackId) as { idx: number }[];
+  let next = 0;
+  for (const row of rows) {
+    if (row.idx !== next) break;
+    next += 1;
+  }
+  return next;
+}
+
+/**
+ * A guest who leaves without finishing the upload keeps the take on "recording"
+ * forever. The host can close those tracks: process the media that arrived, and
+ * drop a track that never sent any.
+ */
+export function releaseOpenTracks(recordingId: string): { released: number } {
+  const recording = db
+    .prepare("SELECT * FROM recordings WHERE id = ?")
+    .get(recordingId) as RecordingRow | undefined;
+  if (!recording) return { released: 0 };
+
+  if (recording.status === "recording") {
+    db.prepare(
+      "UPDATE recordings SET stopped_at_ms = COALESCE(stopped_at_ms, ?), status = 'uploading' WHERE id = ?"
+    ).run(Date.now(), recordingId);
+    db.prepare("UPDATE sessions SET status = 'live' WHERE id = ? AND status = 'recording'").run(
+      recording.session_id
+    );
+  }
+
+  const open = db
+    .prepare("SELECT * FROM tracks WHERE recording_id = ? AND status = 'recording'")
+    .all(recordingId) as TrackRow[];
+  for (const track of open) {
+    const arrived = contiguousChunkCount(track.id);
+    if (arrived === 0) {
+      db.prepare("UPDATE tracks SET status = 'failed', error = ? WHERE id = ?").run(
+        "Stopped by the host. No media arrived from this participant.",
+        track.id
+      );
+      notifyTrack(track.session_id, track.id, "failed");
+      continue;
+    }
+    db.prepare(
+      `UPDATE tracks SET final_chunk_count = ?,
+         status = CASE WHEN status = 'recording' THEN 'uploading' ELSE status END
+       WHERE id = ?`
+    ).run(arrived, track.id);
+    checkTrackUploaded(track.id);
+  }
+  checkRecordingComplete(recordingId);
+  return { released: open.length };
+}
+
 // ---- Mixed exports ----
 
 type ExportListener = (exportId: string) => void | Promise<void>;
