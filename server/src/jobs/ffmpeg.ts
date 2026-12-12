@@ -102,6 +102,12 @@ export type MixInput = {
 /** Portions of the timeline (ms) to keep, in order — the edit decision list. */
 export type KeepWindow = { startMs: number; endMs: number };
 
+/** Where one input should be read so a trimmed export does not decode the rest of the episode. */
+export function clipInputPlan(input: MixInput, originMs: number): { seekMs: number; placeMs: number } {
+  const seekMs = originMs > 0 ? Math.max(0, originMs - input.offsetMs) : 0;
+  return { seekMs, placeMs: Math.max(0, input.offsetMs + seekMs - originMs) };
+}
+
 /**
  * Append trim+concat filters that reduce [vin]/[ain] to the keep windows.
  * Returns the labels holding the edited result.
@@ -168,6 +174,10 @@ export async function mixedVideoExport(
   const videoInputs = inputs.filter((i) => i.hasVideo);
   const audioInputs = inputs.filter((i) => i.hasAudio);
   if (videoInputs.length === 0) throw new Error("No video tracks to mix");
+  // A clip near the end must not decode the whole hour first. Seek each file to the first window.
+  const originMs = keepWindows && keepWindows.length > 0 ? keepWindows[0].startMs : 0;
+  const spanMs = keepWindows && keepWindows.length > 0 ? keepWindows[keepWindows.length - 1].endMs - originMs : totalDurationMs;
+  const editWindows = keepWindows?.map((w) => ({ startMs: w.startMs - originMs, endMs: w.endMs - originMs }));
 
   // Pick the column count whose cells are closest to 16:9 — on a 9:16 canvas
   // this naturally stacks participants vertically instead of squeezing them.
@@ -188,10 +198,14 @@ export async function mixedVideoExport(
   const cellH = Math.floor(size.h / rows / 2) * 2;
 
   const args: string[] = ["-y"];
-  for (const input of inputs) args.push("-i", input.filePath);
+  for (const input of inputs) {
+    const { seekMs } = clipInputPlan(input, originMs);
+    if (seekMs > 0) args.push("-accurate_seek", "-ss", (seekMs / 1000).toFixed(3));
+    args.push("-i", input.filePath);
+  }
 
   const filters: string[] = [
-    `color=c=0x111318:s=${size.w}x${size.h}:r=30:d=${(totalDurationMs / 1000).toFixed(3)}[base]`,
+    `color=c=0x111318:s=${size.w}x${size.h}:r=30:d=${(spanMs / 1000).toFixed(3)}[base]`,
   ];
   let lastVideo = "base";
   videoInputs.forEach((input, vi) => {
@@ -200,7 +214,7 @@ export async function mixedVideoExport(
     const row = Math.floor(vi / cols);
     const x = col * cellW + Math.floor((size.w - cols * cellW) / 2);
     const y = row * cellH + Math.floor((size.h - rows * cellH) / 2);
-    const offsetSec = (input.offsetMs / 1000).toFixed(3);
+    const offsetSec = (clipInputPlan(input, originMs).placeMs / 1000).toFixed(3);
     filters.push(
       `[${inputIdx}:v]scale=${cellW}:${cellH}:force_original_aspect_ratio=decrease,` +
         `pad=${cellW}:${cellH}:(ow-iw)/2:(oh-ih)/2:color=0x111318,` +
@@ -215,7 +229,7 @@ export async function mixedVideoExport(
     const audioLabels: string[] = [];
     audioInputs.forEach((input, ai) => {
       const inputIdx = inputs.indexOf(input);
-      const delay = Math.max(0, Math.round(input.offsetMs));
+      const delay = clipInputPlan(input, originMs).placeMs;
       filters.push(
         `[${inputIdx}:a]aresample=async=1:first_pts=0,adelay=${delay}|${delay}[a${ai}]`
       );
@@ -227,7 +241,7 @@ export async function mixedVideoExport(
   let vLabel = "vout";
   let aLabel: string | null = audioInputs.length > 0 ? "aout" : null;
   if (keepWindows && keepWindows.length > 0) {
-    const edited = applyKeepWindows(filters, keepWindows, vLabel, aLabel);
+    const edited = applyKeepWindows(filters, editWindows ?? keepWindows, vLabel, aLabel);
     vLabel = edited.v!;
     aLabel = edited.a;
   }

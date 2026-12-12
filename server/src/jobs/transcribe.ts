@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline as streamPipeline } from "node:stream/promises";
+import { Agent } from "undici";
 import {
   db,
   type TranscriptRow,
@@ -35,6 +36,14 @@ export function setTranscribeFetch(fn: Fetch): void {
 
 const TRANSIENT_FETCH = /fetch failed|econnreset|econnrefused|etimedout|timed out|timeout|connection reset|connection refused|network/i;
 const FETCH_TRIES = 3;
+/** Undici's default is 5 minutes with no response headers. A full episode on CPU takes longer than that. */
+export const TRANSCRIBE_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+export const transcribeDispatcher = new Agent({
+  headersTimeout: TRANSCRIBE_TIMEOUT_MS,
+  bodyTimeout: TRANSCRIBE_TIMEOUT_MS,
+  connectTimeout: 30_000,
+});
+const FULL_WINDOW = /UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT|Headers Timeout|Body Timeout/i;
 
 /** `fetch failed` alone hides the socket error. Keep the cause so a dropped connection can be retried. */
 export function transcriptionErrorText(err: unknown): string {
@@ -47,8 +56,12 @@ export function transcriptionErrorText(err: unknown): string {
 }
 
 function transientFetch(err: unknown): boolean {
+  // A headers timeout already waited the full window. Repeating it inside this job would stack multi-hour attempts.
+  if (FULL_WINDOW.test(transcriptionErrorText(err))) return false;
   return err instanceof TypeError && TRANSIENT_FETCH.test(transcriptionErrorText(err));
 }
+
+type TranscribeInit = RequestInit & { dispatcher: Agent };
 
 type HttpResult = { language?: string; segments?: { start: number; end: number; text: string }[]; words?: { start: number; end: number; word: string }[] };
 
@@ -62,11 +75,13 @@ async function postTranscription(wav16: string): Promise<Response> {
     form.append("timestamp_granularities[]", "segment");
     form.append("timestamp_granularities[]", "word");
     try {
-      return await fetchImpl(`${TRANSCRIBE_URL}/audio/transcriptions`, {
+      const init: TranscribeInit = {
         method: "POST",
         headers: TRANSCRIBE_API_KEY ? { Authorization: `Bearer ${TRANSCRIBE_API_KEY}` } : {},
         body: form,
-      });
+        dispatcher: transcribeDispatcher,
+      };
+      return await fetchImpl(`${TRANSCRIBE_URL}/audio/transcriptions`, init);
     } catch (err) {
       last = err;
       if (attempt === FETCH_TRIES || !transientFetch(err)) throw err;
@@ -84,7 +99,8 @@ export async function transcribeOverHttp(wav16: string): Promise<HttpResult> {
     const dl = await fetchImpl(`${TRANSCRIBE_URL}/models/${TRANSCRIBE_MODEL}`, {
       method: "POST",
       headers: TRANSCRIBE_API_KEY ? { Authorization: `Bearer ${TRANSCRIBE_API_KEY}` } : {},
-    });
+      dispatcher: transcribeDispatcher,
+    } as RequestInit);
     if (!dl.ok) throw new Error(`transcription server could not load ${TRANSCRIBE_MODEL}: HTTP ${dl.status}`);
     res = await postTranscription(wav16);
   }

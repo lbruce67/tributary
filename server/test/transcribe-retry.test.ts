@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { setTranscribeFetch, transcribeOverHttp, transcriptionErrorText } from "../src/jobs/transcribe.js";
+import { setTranscribeFetch, TRANSCRIBE_TIMEOUT_MS, transcribeDispatcher, transcribeOverHttp, transcriptionErrorText } from "../src/jobs/transcribe.js";
 
 function wav(): string {
   const file = path.join(os.tmpdir(), `tr-retry-${Date.now()}-${Math.random().toString(16).slice(2)}.wav`);
@@ -34,6 +34,35 @@ test("a dropped transcription connection is tried again and the cause is kept", 
     assert.equal(result.segments?.[0]?.text, "hello");
     assert.match(transcriptionErrorText(dropped()), /fetch failed/);
     assert.match(transcriptionErrorText(dropped()), /ECONNRESET/);
+  } finally {
+    setTranscribeFetch((...args) => fetch(...args));
+    fs.rmSync(file, { force: true });
+  }
+});
+
+function headersTimeout(): TypeError {
+  const err = new TypeError("fetch failed");
+  (err as { cause?: unknown }).cause = Object.assign(new Error("Headers Timeout Error"), { code: "UND_ERR_HEADERS_TIMEOUT" });
+  return err;
+}
+
+test("a headers timeout waits the full window once instead of three short attempts", async () => {
+  const file = wav();
+  let calls = 0;
+  let dispatcher: unknown;
+  setTranscribeFetch(async (_url, init) => {
+    calls += 1;
+    dispatcher = (init as { dispatcher?: unknown } | undefined)?.dispatcher;
+    throw headersTimeout();
+  });
+  try {
+    await assert.rejects(() => transcribeOverHttp(file), (err: unknown) => {
+      assert.match(transcriptionErrorText(err), /UND_ERR_HEADERS_TIMEOUT/);
+      return true;
+    });
+    assert.equal(calls, 1);
+    assert.equal(dispatcher, transcribeDispatcher);
+    assert.ok(TRANSCRIBE_TIMEOUT_MS >= 60 * 60 * 1000);
   } finally {
     setTranscribeFetch((...args) => fetch(...args));
     fs.rmSync(file, { force: true });
