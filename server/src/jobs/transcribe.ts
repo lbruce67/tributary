@@ -33,20 +33,47 @@ export function setTranscribeFetch(fn: Fetch): void {
   fetchImpl = fn;
 }
 
+const TRANSIENT_FETCH = /fetch failed|econnreset|econnrefused|etimedout|timed out|timeout|connection reset|connection refused|network/i;
+const FETCH_TRIES = 3;
+
+/** `fetch failed` alone hides the socket error. Keep the cause so a dropped connection can be retried. */
+export function transcriptionErrorText(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const cause = (err as { cause?: unknown }).cause;
+  if (!(cause instanceof Error)) return err.message;
+  const code = "code" in cause && cause.code ? String(cause.code) : "";
+  const extra = [code, cause.message].filter(Boolean).join(" ");
+  return extra ? `${err.message} (${extra})` : err.message;
+}
+
+function transientFetch(err: unknown): boolean {
+  return err instanceof TypeError && TRANSIENT_FETCH.test(transcriptionErrorText(err));
+}
+
 type HttpResult = { language?: string; segments?: { start: number; end: number; text: string }[]; words?: { start: number; end: number; word: string }[] };
 
 async function postTranscription(wav16: string): Promise<Response> {
-  const form = new FormData();
-  form.append("file", await fs.openAsBlob(wav16, { type: "audio/wav" }), path.basename(wav16));
-  form.append("model", TRANSCRIBE_MODEL);
-  form.append("response_format", "verbose_json");
-  form.append("timestamp_granularities[]", "segment");
-  form.append("timestamp_granularities[]", "word");
-  return fetchImpl(`${TRANSCRIBE_URL}/audio/transcriptions`, {
-    method: "POST",
-    headers: TRANSCRIBE_API_KEY ? { Authorization: `Bearer ${TRANSCRIBE_API_KEY}` } : {},
-    body: form,
-  });
+  let last: unknown;
+  for (let attempt = 1; attempt <= FETCH_TRIES; attempt++) {
+    const form = new FormData();
+    form.append("file", await fs.openAsBlob(wav16, { type: "audio/wav" }), path.basename(wav16));
+    form.append("model", TRANSCRIBE_MODEL);
+    form.append("response_format", "verbose_json");
+    form.append("timestamp_granularities[]", "segment");
+    form.append("timestamp_granularities[]", "word");
+    try {
+      return await fetchImpl(`${TRANSCRIBE_URL}/audio/transcriptions`, {
+        method: "POST",
+        headers: TRANSCRIBE_API_KEY ? { Authorization: `Bearer ${TRANSCRIBE_API_KEY}` } : {},
+        body: form,
+      });
+    } catch (err) {
+      last = err;
+      if (attempt === FETCH_TRIES || !transientFetch(err)) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+    }
+  }
+  throw last;
 }
 
 /** Transcribe one 16 kHz mono WAV over HTTP. Downloads the model once if the server does not have it yet. */
@@ -244,7 +271,7 @@ async function transcribeRecording(transcriptId: string): Promise<void> {
       error: null,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = transcriptionErrorText(err);
     console.error(`[transcribe] ${transcriptId} failed:`, message);
     const hint = TRANSCRIBE_URL
       ? ""
