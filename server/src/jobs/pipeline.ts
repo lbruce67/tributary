@@ -137,10 +137,51 @@ function getTrack(trackId: string): TrackRow | undefined {
   return db.prepare("SELECT * FROM tracks WHERE id = ?").get(trackId) as TrackRow | undefined;
 }
 
+const lateAppendTimers = new Map<string, NodeJS.Timeout>();
+
+/** Chunks that continue an already assembled prefix, stopping at the first gap. */
+function contiguousChunkCountFrom(trackId: string, startIdx: number): number {
+  const rows = db
+    .prepare("SELECT idx FROM chunks WHERE track_id = ? AND idx >= ? ORDER BY idx ASC")
+    .all(trackId, startIdx) as { idx: number }[];
+  let next = startIdx;
+  for (const row of rows) {
+    if (row.idx !== next) break;
+    next += 1;
+  }
+  return next - startIdx;
+}
+
+/**
+ * A track closed early can still receive the rest of the upload. Wait until the
+ * chunks pause so a parallel upload does not re-encode the take on every piece.
+ */
+export function scheduleLateTrackAppend(trackId: string): void {
+  const prev = lateAppendTimers.get(trackId);
+  if (prev) clearTimeout(prev);
+  const timer = setTimeout(() => {
+    lateAppendTimers.delete(trackId);
+    checkTrackUploaded(trackId);
+  }, 30_000);
+  timer.unref?.();
+  lateAppendTimers.set(trackId, timer);
+}
+
 /** Called after finalize and after each chunk once finalized: promote to uploaded + process. */
 export function checkTrackUploaded(trackId: string): void {
   const track = getTrack(trackId);
   if (!track || track.final_chunk_count === null) return;
+
+  if (track.status === "ready" || track.status === "failed") {
+    const assembled = track.assembled_chunk_count;
+    if (assembled == null || assembled >= track.final_chunk_count) return;
+    if (contiguousChunkCountFrom(trackId, assembled) <= 0) return;
+    db.prepare("UPDATE tracks SET status = 'uploaded', error = NULL WHERE id = ?").run(trackId);
+    notifyTrack(track.session_id, trackId, "uploaded");
+    enqueue(() => processTrack(trackId));
+    return;
+  }
+
   if (!["uploading", "recording"].includes(track.status)) return;
 
   const received = (
@@ -168,12 +209,15 @@ async function processTrack(trackId: string): Promise<void> {
     const isPcm = track.mime_type.startsWith("audio/pcm");
     const ext = isPcm ? "pcm" : track.mime_type.includes("mp4") ? "mp4" : "webm";
     const rawPath = rawTrackPath(trackId, ext);
+    const rawReady = fs.existsSync(rawPath) && fs.statSync(rawPath).size > 0;
+    let assembledCount = track.assembled_chunk_count;
 
     // Concatenate MediaRecorder chunks in order — a valid continuous stream.
-    // Skip if already assembled (reprocess after chunk GC reuses the raw file).
-    if (!fs.existsSync(rawPath) || fs.statSync(rawPath).size === 0) {
+    // A finished prefix stays on disk after chunk GC; later chunks append to it.
+    if (!rawReady) {
       const count = track.final_chunk_count ?? 0;
-      const out = fs.createWriteStream(rawPath);
+      const tmpPath = `${rawPath}.assembling`;
+      const out = fs.createWriteStream(tmpPath);
       for (let i = 0; i < count; i++) {
         await new Promise<void>((resolve, reject) => {
           const read = fs.createReadStream(chunkPath(trackId, i));
@@ -186,6 +230,34 @@ async function processTrack(trackId: string): Promise<void> {
         out.on("error", reject);
         out.end(resolve);
       });
+      fs.renameSync(tmpPath, rawPath);
+      assembledCount = count;
+    } else if (track.assembled_chunk_count != null) {
+      const extra = contiguousChunkCountFrom(trackId, track.assembled_chunk_count);
+      if (extra > 0) {
+        const tmpPath = `${rawPath}.assembling`;
+        fs.copyFileSync(rawPath, tmpPath);
+        const out = fs.createWriteStream(tmpPath, { flags: "a" });
+        for (let i = track.assembled_chunk_count; i < track.assembled_chunk_count + extra; i++) {
+          await new Promise<void>((resolve, reject) => {
+            const read = fs.createReadStream(chunkPath(trackId, i));
+            read.on("error", reject);
+            read.on("end", resolve);
+            read.pipe(out, { end: false });
+          });
+        }
+        await new Promise<void>((resolve, reject) => {
+          out.on("error", reject);
+          out.end(resolve);
+        });
+        fs.renameSync(tmpPath, rawPath);
+        assembledCount = track.assembled_chunk_count + extra;
+      }
+    }
+    // Record the assembled length before the encode so a failed transcode does
+    // not append the same chunks again on retry. Leave legacy rows unset.
+    if (assembledCount != null) {
+      db.prepare("UPDATE tracks SET assembled_chunk_count = ? WHERE id = ?").run(assembledCount, trackId);
     }
 
     let durationMs = track.duration_ms;
@@ -228,9 +300,21 @@ async function processTrack(trackId: string): Promise<void> {
     ).run(durationMs ?? null, width, height, trackId);
     notifyTrack(track.session_id, trackId, "ready");
 
-    // The assembled raw file supersedes the chunks — reclaim the disk.
-    fs.rmSync(trackChunksDir(trackId), { recursive: true, force: true });
-    db.prepare("DELETE FROM chunks WHERE track_id = ?").run(trackId);
+    // Drop chunks already inside the raw file. Keep a later suffix so the rest
+    // of an interrupted upload can still append. Legacy rows with no assembled
+    // count keep any chunks that are still on disk.
+    if (assembledCount != null) {
+      const kept = (
+        db.prepare("SELECT COUNT(*) AS n FROM chunks WHERE track_id = ? AND idx >= ?").get(trackId, assembledCount) as { n: number }
+      ).n;
+      if (kept === 0) {
+        fs.rmSync(trackChunksDir(trackId), { recursive: true, force: true });
+        db.prepare("DELETE FROM chunks WHERE track_id = ?").run(trackId);
+      } else {
+        db.prepare("DELETE FROM chunks WHERE track_id = ? AND idx < ?").run(trackId, assembledCount);
+        for (let i = 0; i < assembledCount; i++) fs.rmSync(chunkPath(trackId, i), { force: true });
+      }
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[jobs] track ${trackId} processing failed:`, message);

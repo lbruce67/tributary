@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db, type RecordingRow, type TrackRow } from "../lib/db.js";
 import { newId, requireParticipant } from "../lib/auth.js";
 import { chunkPath, trackChunksDir } from "../lib/storage.js";
-import { checkTrackUploaded } from "../jobs/pipeline.js";
+import { checkTrackUploaded, scheduleLateTrackAppend } from "../jobs/pipeline.js";
 
 const createTrackSchema = z.object({
   recordingId: z.string(),
@@ -51,6 +51,7 @@ export function registerTrackRoutes(app: FastifyInstance): void {
       duration_ms: null,
       size_bytes: 0,
       final_chunk_count: null,
+      assembled_chunk_count: null,
       width: null,
       height: null,
       error: null,
@@ -108,7 +109,9 @@ export function registerTrackRoutes(app: FastifyInstance): void {
     db.prepare("UPDATE tracks SET size_bytes = size_bytes + ? WHERE id = ?").run(body.length, trackId);
 
     // If finalize already declared the total, this chunk may complete the upload.
-    if (track.final_chunk_count !== null) checkTrackUploaded(trackId);
+    // A track that was closed early stays ready until the late chunks pause.
+    if (track.status === "ready" || track.status === "failed") scheduleLateTrackAppend(trackId);
+    else if (track.final_chunk_count !== null) checkTrackUploaded(trackId);
     return { ok: true };
   });
 
@@ -143,7 +146,9 @@ export function registerTrackRoutes(app: FastifyInstance): void {
          status = CASE WHEN status = 'recording' THEN 'uploading' ELSE status END
        WHERE id = ?`
     ).run(parsed.data.finalChunkCount, parsed.data.durationMs ?? null, trackId);
-    checkTrackUploaded(trackId);
+    const current = trackForParticipant(trackId, participant.id);
+    if (current && (current.status === "ready" || current.status === "failed")) scheduleLateTrackAppend(trackId);
+    else checkTrackUploaded(trackId);
     return { ok: true };
   });
 }
