@@ -114,6 +114,7 @@ for (const migration of [
   "ALTER TABLE transcripts ADD COLUMN words_json TEXT",
   "ALTER TABLE sessions ADD COLUMN watch_token TEXT",
   "ALTER TABLE tracks ADD COLUMN enhanced INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE tracks ADD COLUMN assembled_chunk_count INTEGER",
 ]) {
   try {
     db.exec(migration);
@@ -233,6 +234,7 @@ export type TrackRow = {
   duration_ms: number | null;
   size_bytes: number;
   final_chunk_count: number | null;
+  assembled_chunk_count: number | null;
   width: number | null;
   height: number | null;
   error: string | null;
